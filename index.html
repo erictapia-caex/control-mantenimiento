@@ -201,31 +201,8 @@ function nuevo() {
 S = nuevo();
 try { localStorage.removeItem('cm_nombres'); } catch (e) {}
 
-
 function miCel() { var d = ''; try { d = localStorage.getItem('cm_dev') || ''; if (!d) { d = 'C' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); localStorage.setItem('cm_dev', d); } } catch (e) {} return d; }
 var CAMPOS_ED = ['picked','pickedTer','names','caex','caexOtro','sisOtro','hors','hor','ini','ter','tipos','pm','dets','dt','ab','kg','sel','trab','ans','reps','turno','grupo','est','obs'];
-/* ====== Borrador: lo que se está llenando queda guardado en el celular hasta que se envía ====== */
-var CAMPOS_BORR = CAMPOS_ED.concat(['fotos', 'fotosPend', 'step', 'edY', 'edM', 'edit']);
-function hayDatos() { return S.view === 'form' && !S.sent && (S.names.some(function (n) { return n.trim(); }) || S.caex || S.hor || S.ini || S.turno || S.grupo || S.tipos.length || S.dets.length || S.sel.length || S.trab.trim() || S.ans || S.ter || S.est || S.obs.trim() || S.fotos.length || S.fotosPend.length || S.edit); }
-function guardarBorr() {
-  if (!hayDatos()) return;
-  var b = { t: Date.now(), y: NOW.getFullYear(), mo: NOW.getMonth(), s: {} };
-  CAMPOS_BORR.forEach(function (k) { b.s[k] = S[k] === undefined ? null : S[k]; });
-  try { localStorage.setItem('cm_borrador', JSON.stringify(b)); }
-  catch (e) { b.s.fotos = []; b.s.fotosPend = []; try { localStorage.setItem('cm_borrador', JSON.stringify(b)); } catch (e2) {} }
-}
-function borrarBorr() { try { localStorage.removeItem('cm_borrador'); } catch (e) {} }
-function cargarBorr() {
-  var b; try { b = JSON.parse(localStorage.getItem('cm_borrador') || 'null'); } catch (e) { b = null; }
-  if (!b || !b.s) return;
-  CAMPOS_BORR.forEach(function (k) { if (b.s[k] !== null && b.s[k] !== undefined) S[k] = b.s[k]; });
-  if (S.edY == null && (b.y !== NOW.getFullYear() || b.mo !== NOW.getMonth())) { S.edY = b.y; S.edM = b.mo; }
-  S.view = 'form'; S.recuperado = true;
-}
-cargarBorr();
-document.addEventListener('input', function () { setTimeout(guardarBorr, 0); }, true);
-document.addEventListener('visibilitychange', function () { if (document.hidden) guardarBorr(); });
-window.addEventListener('pagehide', guardarBorr);
 function leerMios() { try { return JSON.parse(localStorage.getItem('cm_mios') || '{}'); } catch (e) { return {}; } }
 function claveReg(g) { var c0 = String(g.caex).split(', ')[0]; return [c0, g.fecha, g.ini, g.ter, g.nombres].join('|'); }
 function guardarMio(reg) { var m = leerMios(), snap = {}, lim = Date.now() - 40 * 864e5;
@@ -274,7 +251,7 @@ function faltas() {
 
 // ---------- acciones ----------
 var A = {
-  tab: function (v) { if (S.edit && v === 'hist') { borrarBorr(); S = nuevo(); } set({ view: v }); if (v === 'hist') cargarHist(); },
+  tab: function (v) { if (S.edit && v === 'hist') { S = nuevo(); } set({ view: v }); if (v === 'hist') cargarHist(); },
   editar: function (reg) {
     var r = (S.hist || []).filter(function (x) { return x.reg === reg; })[0], mi = r && mioDe(r);
     if (!mi) return alert('Este trabajo solo se puede editar desde el celular que lo envió.');
@@ -283,7 +260,7 @@ var A = {
     n.view = 'form'; n.step = 1; n.edY = mi.y; n.edM = mi.mo; n.edit = { reg: r.reg, fotos: r.fotos || [], fotosPend: r.fotosPend || [] };
     S = n; render(); window.scrollTo(0, 0);
   },
-  cancelarEd: function () { if (confirm('¿Salir sin guardar los cambios?')) { borrarBorr(); S = nuevo(); S.view = 'hist'; render(); } },
+  cancelarEd: function () { if (confirm('¿Salir sin guardar los cambios?')) { S = nuevo(); S.view = 'hist'; render(); } },
   modoElim: function () { set({ elim: !S.elim, marcados: {}, impr: false, mImp: {}, env: false, mEnv: {} }); },
   modoEnv: function () { set({ env: !S.env, mEnv: {}, elim: false, marcados: {}, impr: false, mImp: {} }); },
   marcarEnv: function (reg, on) { if (on) S.mEnv[reg] = 1; else delete S.mEnv[reg]; set({}); },
@@ -391,12 +368,10 @@ var A = {
     c.push(item);
     guardarMio(reg);
     if (!guardarCola(c)) return alert('La memoria del celular para trabajos pendientes está llena. Conéctate a internet para que se envíen los pendientes y vuelve a intentar.');
-    borrarBorr(); set({ sent: true, sending: false, sendErr: '', edit: null, edY: null, edM: null, recuperado: false }); window.scrollTo(0, 0);
+    set({ sent: true, sending: false, sendErr: '', edit: null, edY: null, edM: null }); window.scrollTo(0, 0);
     enviarCola();
   },
-  reset: function () { borrarBorr(); S = nuevo(); render(); window.scrollTo(0, 0); },
-  descartar: function () { if (!confirm('¿Borrar lo que llevas llenado y empezar un trabajo nuevo?')) return; borrarBorr(); S = nuevo(); S.view = 'form'; render(); window.scrollTo(0, 0); },
-  okRecup: function () { set({ recuperado: false }); },
+  reset: function () { S = nuevo(); render(); window.scrollTo(0, 0); },
   fCaex: function (v) { set({ fCaex: v }); },
   fDate: function (v) { set({ fDate: v }); },
   allDates: function () { set({ fDate: '' }); },
@@ -781,10 +756,9 @@ function render() {
   h += '</div>';
   if (!isForm) h += historial();
   else if (S.sent) h += enviado();
-  else h += (S.recuperado ? '<div style="margin:12px 16px 0;padding:10px 12px;border-radius:10px;background:#0F2E22;border:2px solid #25A35A;color:#FFFFFF;font-weight:700;font-size:16px">📝 Se recuperó el trabajo que estabas llenando. Sigue donde quedaste.<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="back" style="flex:1;min-height:40px" onclick="A.descartar()">Empezar de nuevo</button><button type="button" class="next" style="flex:1;min-height:40px" onclick="A.okRecup()">Entendido</button></div></div>' : '') + (S.edit ? '<div style="margin:12px 16px 0;padding:10px 12px;border-radius:10px;background:#FFF4CC;border:2px solid #F2B705;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px">✏️ Editando un trabajo ya enviado<button type="button" class="back" style="flex:none;padding:0 12px;min-height:40px" onclick="A.cancelarEd()">Cancelar</button></div>' : '') + [paso1, paso2, paso3, paso4][S.step - 1](bad, f);
+  else h += (S.edit ? '<div style="margin:12px 16px 0;padding:10px 12px;border-radius:10px;background:#FFF4CC;border:2px solid #F2B705;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px">✏️ Editando un trabajo ya enviado<button type="button" class="back" style="flex:none;padding:0 12px;min-height:40px" onclick="A.cancelarEd()">Cancelar</button></div>' : '') + [paso1, paso2, paso3, paso4][S.step - 1](bad, f);
   h += modal();
   document.getElementById('app').innerHTML = h;
-  guardarBorr();
 }
 
 render();
