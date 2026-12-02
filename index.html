@@ -264,7 +264,8 @@ var A = {
   modoElim: function () { set({ elim: !S.elim, marcados: {}, impr: false, mImp: {}, env: false, mEnv: {} }); },
   modoEnv: function () { set({ env: !S.env, mEnv: {}, elim: false, marcados: {}, impr: false, mImp: {} }); },
   marcarEnv: function (reg, on) { if (on) S.mEnv[reg] = 1; else delete S.mEnv[reg]; set({}); },
-  enviarWsp: function () { enviarWsp(); },
+  enviarWsp: function () { var n = (S.hist || []).filter(function (r) { return S.mEnv[r.reg]; }).length; if (!n) return alert('Marca al menos un trabajo'); set({ modal: 'confEnv', confN: n }); },
+  envOk: function () { set({ modal: null }); enviarWsp(); },
   modoImpr: function () { set({ impr: !S.impr, mImp: {}, elim: false, marcados: {}, env: false, mEnv: {} }); },
   marcarImp: function (reg, on) { if (on) S.mImp[reg] = 1; else delete S.mImp[reg]; set({}); },
   imprimir: function () {
@@ -706,6 +707,9 @@ function modal() {
   if (m === 'txt') {
     var t = TXT[S.txtTipo];
     return dlg(S.txtTipo, t.titulo, '<textarea rows="3" class="ta" style="font-size:17px" aria-label="' + t.titulo + '" placeholder="' + t.ph + '" oninput="A.tmp(null,this.value)">' + esc(S.tmp) + '</textarea>' + (S.err ? '<div class="alert" role="alert">Escribe el detalle</div>' : ''), btnQuitar(S.txtTipo, 'Quitar ' + S.txtTipo) + pie('A.txtOk()'));
+  }
+  if (m === 'confEnv') {
+    return dlg('Enviar por WhatsApp', '¿Estás seguro de querer enviar?', '<div style="font-size:18px">Vas a enviar <b>' + S.confN + (S.confN === 1 ? ' trabajo' : ' trabajos') + '</b> por WhatsApp.</div>', '<div class="dfoot"><button type="button" class="back" onclick="A.cerrar()">No, cancelar</button><button type="button" class="next" style="background:#25A35A;color:#fff" onclick="A.envOk()">Sí, enviar</button></div>');
   }
   if (m === 'pk') return reloj();
   return '';
