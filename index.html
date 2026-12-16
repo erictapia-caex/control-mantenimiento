@@ -97,6 +97,8 @@ img.hero{display:block;width:100%;aspect-ratio:1220/742;object-fit:cover;border-
   #impresion .card{break-inside:avoid;page-break-inside:avoid;margin-bottom:12px;border:1px solid #888;gap:8px}
   #impresion .g3{background:#F2F2EF!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+#impresion .selfoto{display:none}
+@media print{.selfoto,#barraFotos{display:none!important}}
 </style>
 <style id="tema-azul">
 /* Tema azul noche (colores nuevos) */
@@ -772,34 +774,67 @@ function cerrarVisor(sinAtras) {
   if (!sinAtras && history.state && history.state.visor) { try { history.back(); } catch (e) {} }
 }
 window.addEventListener('popstate', function () { var d = document.getElementById('visorFoto'); if (d) { d.remove(); VISOR = null; } });
-function archivoVisor() {
-  var v = VISOR; if (!v) return Promise.reject(new Error('sin foto'));
-  if (String(v.x).indexOf('data:') === 0) return fetch(v.x).then(function (r) { return r.blob(); }).then(function (b) { return new File([b], v.nombre, { type: 'image/jpeg' }); });
-  return api({ accion: 'foto', id: v.x }).then(function (b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], v.nombre, { type: 'image/jpeg' }); });
+function archivoDe(x, nombre) {
+  if (String(x).indexOf('data:') === 0) return fetch(x).then(function (r) { return r.blob(); }).then(function (b) { return new File([b], nombre, { type: 'image/jpeg' }); });
+  return api({ accion: 'foto', id: x }).then(function (b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], nombre, { type: 'image/jpeg' }); });
 }
-function aNativo(tipo, f, texto) {
-  return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1]); }; fr.readAsDataURL(f); })
-    .then(function (b64) { AppNativa.postMessage(JSON.stringify({ tipo: tipo, texto: texto || '', archivos: [{ nombre: f.name, mime: f.type, b64: b64 }] })); });
+function archivoVisor() { var v = VISOR; if (!v) return Promise.reject(new Error('sin foto')); return archivoDe(v.x, v.nombre); }
+function aNativo(tipo, fs, texto) {
+  fs = [].concat(fs);
+  return Promise.all(fs.map(function (f) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok({ nombre: f.name, mime: f.type, b64: String(fr.result).split(',')[1] }); }; fr.readAsDataURL(f); }); }))
+    .then(function (arr) { AppNativa.postMessage(JSON.stringify({ tipo: tipo, texto: texto || '', archivos: arr })); });
 }
-function bajarVisor() {
-  archivoVisor().then(function (f) {
-    if (window.AppNativa) {
-      var listo = false;
-      window.alGuardar = function () { listo = true; alert('Foto guardada en la galería del celular (carpeta Mantenimiento).'); };
-      setTimeout(function () { if (!listo) alert('Si la foto no se guardó, actualiza la app Mantenimiento (APK nuevo). Mientras tanto usa el botón WhatsApp / Correo.'); }, 6000);
-      return aNativo('guardar', f);
-    }
-    var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
-  }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); });
+function guardarArchivos(fs) {
+  if (window.AppNativa) {
+    var listo = false;
+    window.alGuardar = function () { listo = true; alert(fs.length === 1 ? 'Foto guardada en la galería del celular (álbum Mantenimiento).' : fs.length + ' fotos guardadas en la galería del celular (álbum Mantenimiento).'); };
+    setTimeout(function () { if (!listo) alert('Si las fotos no se guardaron, actualiza la app Mantenimiento (APK nuevo). Mientras tanto usa el botón WhatsApp / Correo.'); }, 8000);
+    return aNativo('guardar', fs);
+  }
+  fs.forEach(function (f) { var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
 }
-function compartirVisor() {
-  archivoVisor().then(function (f) {
-    if (window.AppNativa) { window.alCompartir = function () {}; return aNativo('compartir', f, f.name); }
-    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: f.name }).catch(function () {});
-    var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
-    alert('Este navegador no permite compartir directo. La foto se descargó; adjúntala en WhatsApp o en el correo.');
-  }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); });
+function compartirArchivos(fs) {
+  var t = fs.length === 1 ? fs[0].name : fs.length + ' fotos de trabajos CAEX';
+  if (window.AppNativa) { window.alCompartir = function () {}; return aNativo('compartir', fs, t); }
+  if (navigator.canShare && navigator.canShare({ files: fs })) return navigator.share({ files: fs, title: t }).catch(function () {});
+  fs.forEach(function (f) { var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
+  alert('Este navegador no permite compartir directo. Las fotos se descargaron; adjúntalas en WhatsApp o en el correo.');
 }
+/* ---- Marcar varias fotos con el cuadrito y compartirlas o descargarlas juntas ---- */
+var FSEL = {};
+function fotoSel(x, nombre, alt) {
+  var on = !!FSEL[x];
+  return '<div style="position:relative"><img src="' + esc(fotoUrl(x)) + '" data-f="' + esc(x) + '" data-n="' + esc(nombre) + '" onclick="verFoto(this)" alt="' + esc(alt) + '" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in' + (on ? ';outline:4px solid #FFC107' : '') + '">' +
+    '<button type="button" class="selfoto" data-f="' + esc(x) + '" data-n="' + esc(nombre) + '" onclick="marcarFoto(this)" aria-label="Marcar foto" style="position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:8px;border:2px solid #fff;background:' + (on ? '#FFC107' : 'rgba(0,0,0,.45)') + ';color:#111;font-size:24px;font-weight:700;line-height:1">' + (on ? '✓' : '') + '</button></div>';
+}
+function marcarFoto(b) {
+  var x = b.getAttribute('data-f');
+  if (FSEL[x]) delete FSEL[x]; else FSEL[x] = b.getAttribute('data-n');
+  var on = !!FSEL[x];
+  document.querySelectorAll('.selfoto').forEach(function (e) { if (e.getAttribute('data-f') === x) { e.style.background = on ? '#FFC107' : 'rgba(0,0,0,.45)'; e.textContent = on ? '✓' : ''; var im = e.previousSibling; if (im) im.style.outline = on ? '4px solid #FFC107' : ''; } });
+  barraFotos();
+}
+function barraFotos() {
+  var n = Object.keys(FSEL).length, d = document.getElementById('barraFotos');
+  document.body.style.paddingBottom = n ? '140px' : '';
+  if (!n) { if (d) d.remove(); return; }
+  if (!d) { d = document.createElement('div'); d.id = 'barraFotos'; d.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:9000;background:#081020;border-top:3px solid #FFC107;padding:10px;display:flex;flex-direction:column;gap:8px'); document.body.appendChild(d); }
+  d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:17px;font-weight:700"><span>' + n + (n === 1 ? ' foto marcada' : ' fotos marcadas') + '</span><button type="button" onclick="limpiarFotos()" style="background:#333;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:15px">Quitar marcas</button></div>' +
+    '<div style="display:flex;gap:10px"><button type="button" onclick="loteFotos(\'bajar\')" style="flex:1;min-height:52px;border:0;border-radius:10px;background:#FFC107;color:#111;font-size:16px;font-weight:700">⬇️ Descargar</button>' +
+    '<button type="button" onclick="loteFotos(\'compartir\')" style="flex:1;min-height:52px;border:0;border-radius:10px;background:#25D366;color:#fff;font-size:16px;font-weight:700">📤 WhatsApp / Correo</button></div>';
+}
+function limpiarFotos() { FSEL = {}; document.querySelectorAll('.selfoto').forEach(function (e) { e.style.background = 'rgba(0,0,0,.45)'; e.textContent = ''; var im = e.previousSibling; if (im) im.style.outline = ''; }); barraFotos(); }
+function loteFotos(que) {
+  var ks = Object.keys(FSEL), faltan = 0;
+  Promise.all(ks.map(function (x) { return archivoDe(x, FSEL[x]).catch(function () { faltan++; return null; }); })).then(function (fs) {
+    fs = fs.filter(Boolean);
+    if (!fs.length) return alert('No se pudieron bajar las fotos (revisa la señal).');
+    if (faltan) alert(faltan + (faltan === 1 ? ' foto no se pudo bajar' : ' fotos no se pudieron bajar') + ' (sin señal). Se usa lo demás.');
+    return que === 'bajar' ? guardarArchivos(fs) : compartirArchivos(fs);
+  });
+}
+function bajarVisor() { archivoVisor().then(function (f) { return guardarArchivos([f]); }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); }); }
+function compartirVisor() { archivoVisor().then(function (f) { return compartirArchivos([f]); }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); }); }
 
 function fmtReg(x) { var n = parseFloat(x); if (!n || n < 1e12) return ''; var d = new Date(n); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 function tarjeta(r) {
@@ -810,8 +845,8 @@ function tarjeta(r) {
       '<div class="g3" style="gap:6px;background:#F2F2EF;border-radius:8px;padding:8px 10px"><div><div class="small">Inicio</div><div style="font-size:19px;font-weight:700">' + esc(r.ini || '--:--') + '</div></div><div><div class="small">Término</div><div style="font-size:19px;font-weight:700">' + esc(r.ter || '--:--') + '</div></div><div><div class="small">Duración</div><div style="font-size:19px;font-weight:700">' + durTxt(r.ini, r.ter) + '</div></div></div>' +
       it('Enviado por el mecánico', fmtReg(r.reg)) + it('Turno', [r.turno, r.grupo].filter(Boolean).join(' · ')) + it('Horómetro', r.hor ? r.hor + ' hrs' : '') + it('Trabajo', r.tipo) + it('Detencion', r.det) + it('Sistemas', r.sis) + it('Trabajo realizado', r.trab) +
       it('Repuestos', r.reps || 'Sin cambio de componente') + it('Abastecimiento', r.ab) + it('Detalle', r.detalle) + it('Grasa', r.kg ? r.kg + ' kg' : '') + it('Mantenedores', r.nombres) + it('Observaciones', r.obs) +
-      (r.fotosPend && r.fotosPend.length ? '<div><div class="small">Fotos de lo pendiente</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotosPend.map(function (x, i) { return '<img src="' + esc(fotoUrl(x)) + '" data-f="' + esc(x) + '" data-n="' + esc(nomFoto(r, 'pendiente', i)) + '" onclick="verFoto(this)" alt="Foto de lo pendiente" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in">'; }).join('') + '</div></div>' : '') +
-      (r.fotos && r.fotos.length ? '<div><div class="small">Fotografías</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotos.map(function (x, i) { return '<img src="' + esc(fotoUrl(x)) + '" data-f="' + esc(x) + '" data-n="' + esc(nomFoto(r, 'foto', i)) + '" onclick="verFoto(this)" alt="Foto del trabajo" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in">'; }).join('') + '</div></div>' : '');
+      (r.fotosPend && r.fotosPend.length ? '<div><div class="small">Fotos de lo pendiente</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotosPend.map(function (x, i) { return fotoSel(x, nomFoto(r, 'pendiente', i), 'Foto de lo pendiente'); }).join('') + '</div></div>' : '') +
+      (r.fotos && r.fotos.length ? '<div><div class="small">Fotografías</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotos.map(function (x, i) { return fotoSel(x, nomFoto(r, 'foto', i), 'Foto del trabajo'); }).join('') + '</div></div>' : '');
 }
 
 function dlg(k, h, body, foot) {
@@ -894,6 +929,7 @@ function render() {
   else h += (S.recuperado ? '<div style="margin:12px 16px 0;padding:10px 12px;border-radius:10px;background:#0F2E22;border:2px solid #25A35A;color:#FFFFFF;font-weight:700;font-size:16px">📝 Se recuperó el trabajo que estabas llenando. Sigue donde quedaste.<div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="back" style="flex:1;min-height:40px" onclick="A.descartar()">Empezar de nuevo</button><button type="button" class="next" style="flex:1;min-height:40px" onclick="A.okRecup()">Entendido</button></div></div>' : '') + (S.edit ? '<div style="margin:12px 16px 0;padding:10px 12px;border-radius:10px;background:#FFF4CC;border:2px solid #F2B705;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px">✏️ Editando un trabajo ya enviado<button type="button" class="back" style="flex:none;padding:0 12px;min-height:40px" onclick="A.cancelarEd()">Cancelar</button></div>' : '') + [paso1, paso2, paso3, paso4][S.step - 1](bad, f);
   h += modal();
   document.getElementById('app').innerHTML = h;
+  if (S.view !== 'hist') { FSEL = {}; } barraFotos();
   guardarBorr();
 }
 
