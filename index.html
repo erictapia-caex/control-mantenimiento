@@ -761,7 +761,6 @@ function verFoto(el) {
   d.innerHTML = '<div style="display:flex;justify-content:flex-end;padding:10px"><button type="button" onclick="cerrarVisor()" aria-label="Cerrar" style="background:#222;color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:26px">✕</button></div>' +
     '<div style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;touch-action:pinch-zoom"><img src="' + esc(el.getAttribute('src')) + '" id="visorImg" alt="Foto" style="width:100%;height:100%;object-fit:contain"></div>' +
     '<div style="display:flex;gap:10px;padding:12px">' +
-    '<button type="button" onclick="bajarVisor()" style="flex:1;min-height:56px;border:0;border-radius:10px;background:#FFC107;color:#111;font-size:17px;font-weight:700">⬇️ Descargar</button>' +
     '<button type="button" onclick="compartirVisor()" style="flex:1;min-height:56px;border:0;border-radius:10px;background:#25D366;color:#fff;font-size:17px;font-weight:700">📤 WhatsApp / Correo</button></div>';
   document.body.appendChild(d);
   var im = new Image(); im.onload = function () { var v = document.getElementById('visorImg'); if (v) v.src = grande; }; im.src = grande;
@@ -784,15 +783,6 @@ function aNativo(tipo, fs, texto) {
   return Promise.all(fs.map(function (f) { return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok({ nombre: f.name, mime: f.type, b64: String(fr.result).split(',')[1] }); }; fr.readAsDataURL(f); }); }))
     .then(function (arr) { AppNativa.postMessage(JSON.stringify({ tipo: tipo, texto: texto || '', archivos: arr })); });
 }
-function guardarArchivos(fs) {
-  if (window.AppNativa) {
-    var listo = false;
-    window.alGuardar = function () { listo = true; alert(fs.length === 1 ? 'Foto guardada en la galería del celular (álbum Mantenimiento).' : fs.length + ' fotos guardadas en la galería del celular (álbum Mantenimiento).'); };
-    setTimeout(function () { if (!listo) alert('Si las fotos no se guardaron, actualiza la app Mantenimiento (APK nuevo). Mientras tanto usa el botón WhatsApp / Correo.'); }, 8000);
-    return aNativo('guardar', fs);
-  }
-  fs.forEach(function (f) { var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
-}
 function compartirArchivos(fs) {
   var t = fs.length === 1 ? fs[0].name : fs.length + ' fotos de trabajos CAEX';
   if (window.AppNativa) { window.alCompartir = function () {}; return aNativo('compartir', fs, t); }
@@ -800,7 +790,7 @@ function compartirArchivos(fs) {
   fs.forEach(function (f) { var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
   alert('Este navegador no permite compartir directo. Las fotos se descargaron; adjúntalas en WhatsApp o en el correo.');
 }
-/* ---- Marcar varias fotos con el cuadrito y compartirlas o descargarlas juntas ---- */
+/* ---- Marcar varias fotos con el cuadrito y compartirlas juntas ---- */
 var FSEL = {};
 function fotoSel(x, nombre, alt) {
   var on = !!FSEL[x];
@@ -820,8 +810,7 @@ function barraFotos() {
   if (!n) { if (d) d.remove(); return; }
   if (!d) { d = document.createElement('div'); d.id = 'barraFotos'; d.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:9000;background:#081020;border-top:3px solid #FFC107;padding:10px;display:flex;flex-direction:column;gap:8px'); document.body.appendChild(d); }
   d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;color:#fff;font-size:17px;font-weight:700"><span>' + n + (n === 1 ? ' foto marcada' : ' fotos marcadas') + '</span><button type="button" onclick="limpiarFotos()" style="background:#333;color:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:15px">Quitar marcas</button></div>' +
-    '<div style="display:flex;gap:10px"><button type="button" onclick="loteFotos(\'bajar\')" style="flex:1;min-height:52px;border:0;border-radius:10px;background:#FFC107;color:#111;font-size:16px;font-weight:700">⬇️ Descargar</button>' +
-    '<button type="button" onclick="loteFotos(\'compartir\')" style="flex:1;min-height:52px;border:0;border-radius:10px;background:#25D366;color:#fff;font-size:16px;font-weight:700">📤 WhatsApp / Correo</button></div>';
+    '<div style="display:flex;gap:10px"><button type="button" onclick="loteFotos()" style="flex:1;min-height:52px;border:0;border-radius:10px;background:#25D366;color:#fff;font-size:16px;font-weight:700">📤 WhatsApp / Correo</button></div>';
 }
 function limpiarFotos() { FSEL = {}; document.querySelectorAll('.selfoto').forEach(function (e) { e.style.background = 'rgba(0,0,0,.45)'; e.textContent = ''; var im = e.previousSibling; if (im) im.style.outline = ''; }); barraFotos(); }
 function loteFotos(que) {
@@ -830,10 +819,9 @@ function loteFotos(que) {
     fs = fs.filter(Boolean);
     if (!fs.length) return alert('No se pudieron bajar las fotos (revisa la señal).');
     if (faltan) alert(faltan + (faltan === 1 ? ' foto no se pudo bajar' : ' fotos no se pudieron bajar') + ' (sin señal). Se usa lo demás.');
-    return que === 'bajar' ? guardarArchivos(fs) : compartirArchivos(fs);
+    return compartirArchivos(fs);
   });
 }
-function bajarVisor() { archivoVisor().then(function (f) { return guardarArchivos([f]); }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); }); }
 function compartirVisor() { archivoVisor().then(function (f) { return compartirArchivos([f]); }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); }); }
 
 function fmtReg(x) { var n = parseFloat(x); if (!n || n < 1e12) return ''; var d = new Date(n); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
