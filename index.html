@@ -819,7 +819,7 @@ function loteFotos(que) {
     fs = fs.filter(Boolean);
     if (!fs.length) return alert('No se pudieron bajar las fotos (revisa la señal).');
     if (faltan) alert(faltan + (faltan === 1 ? ' foto no se pudo bajar' : ' fotos no se pudieron bajar') + ' (sin señal). Se usa lo demás.');
-    return compartirArchivos(fs);
+    limpiarFotos(); return compartirArchivos(fs);
   });
 }
 function compartirVisor() { archivoVisor().then(function (f) { return compartirArchivos([f]); }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); }); }
