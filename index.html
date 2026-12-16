@@ -746,6 +746,61 @@ function enviarWsp() {
     }).catch(function (e) { if (e && e.name !== 'AbortError') alert('No se pudo enviar: ' + e); });
 }
 
+/* ====== Ver foto en grande (toca una foto en el Historial): descargar o enviar por WhatsApp / correo ====== */
+function nomFoto(r, tipo, i) { return 'Trabajo_' + String(r.caex).replace(/[^\w-]+/g, '_') + '_' + fmtF(r.fecha).replace(/\//g, '-') + '_' + tipo + (i + 1) + '.jpg'; }
+var VISOR = null;
+function verFoto(el) {
+  if (document.getElementById('impresion') && document.getElementById('impresion').contains(el)) return;
+  var x = el.getAttribute('data-f'), nombre = el.getAttribute('data-n') || 'foto.jpg';
+  var grande = String(x).indexOf('data:') === 0 ? x : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(x) + '&sz=w2000';
+  cerrarVisor(true);
+  var d = document.createElement('div'); d.id = 'visorFoto';
+  d.setAttribute('style', 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column');
+  d.innerHTML = '<div style="display:flex;justify-content:flex-end;padding:10px"><button type="button" onclick="cerrarVisor()" aria-label="Cerrar" style="background:#222;color:#fff;border:0;border-radius:50%;width:48px;height:48px;font-size:26px">✕</button></div>' +
+    '<div style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;touch-action:pinch-zoom"><img src="' + esc(el.getAttribute('src')) + '" id="visorImg" alt="Foto" style="max-width:100%;max-height:100%;object-fit:contain"></div>' +
+    '<div style="display:flex;gap:10px;padding:12px">' +
+    '<button type="button" onclick="bajarVisor()" style="flex:1;min-height:56px;border:0;border-radius:10px;background:#FFC107;color:#111;font-size:17px;font-weight:700">⬇️ Descargar</button>' +
+    '<button type="button" onclick="compartirVisor()" style="flex:1;min-height:56px;border:0;border-radius:10px;background:#25D366;color:#fff;font-size:17px;font-weight:700">📤 WhatsApp / Correo</button></div>';
+  document.body.appendChild(d);
+  var im = new Image(); im.onload = function () { var v = document.getElementById('visorImg'); if (v) v.src = grande; }; im.src = grande;
+  VISOR = { x: x, nombre: nombre };
+  try { history.pushState({ visor: 1 }, ''); } catch (e) {}
+}
+function cerrarVisor(sinAtras) {
+  var d = document.getElementById('visorFoto'); if (!d) return;
+  d.remove(); VISOR = null;
+  if (!sinAtras && history.state && history.state.visor) { try { history.back(); } catch (e) {} }
+}
+window.addEventListener('popstate', function () { var d = document.getElementById('visorFoto'); if (d) { d.remove(); VISOR = null; } });
+function archivoVisor() {
+  var v = VISOR; if (!v) return Promise.reject(new Error('sin foto'));
+  if (String(v.x).indexOf('data:') === 0) return fetch(v.x).then(function (r) { return r.blob(); }).then(function (b) { return new File([b], v.nombre, { type: 'image/jpeg' }); });
+  return api({ accion: 'foto', id: v.x }).then(function (b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new File([u], v.nombre, { type: 'image/jpeg' }); });
+}
+function aNativo(tipo, f, texto) {
+  return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(',')[1]); }; fr.readAsDataURL(f); })
+    .then(function (b64) { AppNativa.postMessage(JSON.stringify({ tipo: tipo, texto: texto || '', archivos: [{ nombre: f.name, mime: f.type, b64: b64 }] })); });
+}
+function bajarVisor() {
+  archivoVisor().then(function (f) {
+    if (window.AppNativa) {
+      var listo = false;
+      window.alGuardar = function () { listo = true; alert('Foto guardada en la galería del celular (carpeta Mantenimiento).'); };
+      setTimeout(function () { if (!listo) alert('Si la foto no se guardó, actualiza la app Mantenimiento (APK nuevo). Mientras tanto usa el botón WhatsApp / Correo.'); }, 6000);
+      return aNativo('guardar', f);
+    }
+    var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); });
+}
+function compartirVisor() {
+  archivoVisor().then(function (f) {
+    if (window.AppNativa) { window.alCompartir = function () {}; return aNativo('compartir', f, f.name); }
+    if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: f.name }).catch(function () {});
+    var a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    alert('Este navegador no permite compartir directo. La foto se descargó; adjúntala en WhatsApp o en el correo.');
+  }).catch(function () { alert('No se pudo bajar la foto (revisa la señal).'); });
+}
+
 function fmtReg(x) { var n = parseFloat(x); if (!n || n < 1e12) return ''; var d = new Date(n); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 function tarjeta(r) {
   var ew = leerWsp()[r.reg];
@@ -755,8 +810,8 @@ function tarjeta(r) {
       '<div class="g3" style="gap:6px;background:#F2F2EF;border-radius:8px;padding:8px 10px"><div><div class="small">Inicio</div><div style="font-size:19px;font-weight:700">' + esc(r.ini || '--:--') + '</div></div><div><div class="small">Término</div><div style="font-size:19px;font-weight:700">' + esc(r.ter || '--:--') + '</div></div><div><div class="small">Duración</div><div style="font-size:19px;font-weight:700">' + durTxt(r.ini, r.ter) + '</div></div></div>' +
       it('Enviado por el mecánico', fmtReg(r.reg)) + it('Turno', [r.turno, r.grupo].filter(Boolean).join(' · ')) + it('Horómetro', r.hor ? r.hor + ' hrs' : '') + it('Trabajo', r.tipo) + it('Detencion', r.det) + it('Sistemas', r.sis) + it('Trabajo realizado', r.trab) +
       it('Repuestos', r.reps || 'Sin cambio de componente') + it('Abastecimiento', r.ab) + it('Detalle', r.detalle) + it('Grasa', r.kg ? r.kg + ' kg' : '') + it('Mantenedores', r.nombres) + it('Observaciones', r.obs) +
-      (r.fotosPend && r.fotosPend.length ? '<div><div class="small">Fotos de lo pendiente</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotosPend.map(function (x) { return '<img src="' + esc(fotoUrl(x)) + '" alt="Foto de lo pendiente" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block">'; }).join('') + '</div></div>' : '') +
-      (r.fotos && r.fotos.length ? '<div><div class="small">Fotografías</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotos.map(function (x) { return '<img src="' + esc(fotoUrl(x)) + '" alt="Foto del trabajo" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block">'; }).join('') + '</div></div>' : '');
+      (r.fotosPend && r.fotosPend.length ? '<div><div class="small">Fotos de lo pendiente</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotosPend.map(function (x, i) { return '<img src="' + esc(fotoUrl(x)) + '" data-f="' + esc(x) + '" data-n="' + esc(nomFoto(r, 'pendiente', i)) + '" onclick="verFoto(this)" alt="Foto de lo pendiente" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in">'; }).join('') + '</div></div>' : '') +
+      (r.fotos && r.fotos.length ? '<div><div class="small">Fotografías</div><div class="g2" style="gap:6px;margin-top:4px">' + r.fotos.map(function (x, i) { return '<img src="' + esc(fotoUrl(x)) + '" data-f="' + esc(x) + '" data-n="' + esc(nomFoto(r, 'foto', i)) + '" onclick="verFoto(this)" alt="Foto del trabajo" style="width:100%;height:140px;object-fit:cover;border-radius:8px;display:block;cursor:zoom-in">'; }).join('') + '</div></div>' : '');
 }
 
 function dlg(k, h, body, foot) {
