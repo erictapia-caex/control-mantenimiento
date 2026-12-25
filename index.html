@@ -983,10 +983,10 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
     // y la fecha de publicacion, por si el cambio no toca los scripts
     var f=Date.parse(document.lastModified)||0; if(Math.abs(Date.now()-f)<10000) f=0;
     var fa=+localStorage.getItem('cm_fecha')||0, igual=localStorage.getItem('cm_version')===String(h);
-    localStorage.setItem('cm_version',String(h));
-    if(f>fa) localStorage.setItem('cm_fecha',String(f));
-    if(igual && !(fa && f>fa)) return;
-    document.getElementById('avisoActualizada').style.display='flex';
+    var visto=function(){ try{ localStorage.setItem('cm_version',String(h)); if(f>fa) localStorage.setItem('cm_fecha',String(f)); }catch(x){} };
+    if(igual && !(fa && f>fa)){ if(!fa) visto(); return; }
+    var a=document.getElementById('avisoActualizada'); a.style.display='flex';
+    a.querySelector('button').addEventListener('click',visto); // queda visto solo al apretar ACEPTAR
   }catch(x){}
 })();
 </script>
