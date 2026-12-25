@@ -966,5 +966,26 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
   window.addEventListener('online',revisar);
 })();
 </script>
+<!-- AVISO "APP ACTUALIZADA": orden de Eric (25-12-2026), NO BORRAR. Sale solo, una vez, al abrir la app despues de cualquier cambio -->
+<div id="avisoActualizada" role="status" style="display:none;position:fixed;inset:0;z-index:99998;background:rgba(3,8,18,.6);align-items:center;justify-content:center;padding:20px">
+  <div style="background:#12a33a;border:3px solid #fff;border-radius:16px;max-width:340px;width:100%;padding:24px 18px;text-align:center;color:#fff;font-family:Arial,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.6)">
+    <div style="font-size:26px;font-weight:900;line-height:1.25">✅ App actualizada</div>
+    <div style="font-size:16px;margin-top:8px;line-height:1.35">Ya tienes la última versión.</div>
+    <button type="button" onclick="document.getElementById('avisoActualizada').style.display='none'" style="margin-top:18px;background:#fff;color:#0a5c22;border:0;border-radius:10px;padding:13px 34px;font-size:18px;font-weight:bold">ACEPTAR</button>
+  </div>
+</div>
+<script>
+(function(){
+  if(location.hostname.indexOf('github.io')<0) return; // no en la copia de respaldo sin senal
+  try{
+    // huella del contenido de la pagina: cambia sola con cada actualizacion
+    var h=5381, e=document.querySelectorAll('script:not([src]),style');
+    for(var i=0;i<e.length;i++){ var t=e[i].textContent; for(var j=0;j<t.length;j++) h=(h*33^t.charCodeAt(j))>>>0; }
+    if(localStorage.getItem('cm_version')===String(h)) return;
+    localStorage.setItem('cm_version',String(h));
+    document.getElementById('avisoActualizada').style.display='flex';
+  }catch(x){}
+})();
+</script>
 </body>
 </html>
