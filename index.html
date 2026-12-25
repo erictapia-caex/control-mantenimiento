@@ -939,10 +939,9 @@ window.addEventListener('hashchange', revisarLogo);
 if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+location.search); }
 </script>
 <!-- AVISO DE VERSION NUEVA (25-11-2026) -->
-<div id="avisoVersionNueva" style="display:none;position:fixed;left:0;right:0;top:0;z-index:99999;background:#f5c400;color:#111;font-family:Arial,sans-serif;font-size:15px;font-weight:bold;padding:12px 10px;box-shadow:0 3px 10px rgba(0,0,0,.4);text-align:center;line-height:1.35">
-  🔄 Hay una versión nueva de la app<br>
-  <span style="font-size:12px;font-weight:normal">Si estás llenando un trabajo, termínalo y envíalo antes de apretar Actualizar.</span><br>
-  <button type="button" onclick="location.reload()" style="margin-top:8px;background:#0a7d2c;color:#fff;border:0;border-radius:8px;padding:9px 26px;font-size:16px;font-weight:bold">Actualizar</button>
+<div id="avisoVersionNueva" style="display:none;position:fixed;left:0;right:0;top:0;z-index:99999;padding:12px 10px;text-align:center;pointer-events:none">
+  <button type="button" onclick="location.reload()" style="pointer-events:auto;display:inline-block;max-width:94%;background:#12a33a;border:3px solid #000;border-radius:14px;padding:16px 22px;box-shadow:0 4px 16px rgba(0,0,0,.55);font-family:Arial,sans-serif;font-size:22px;font-weight:900;line-height:1.25;letter-spacing:.5px;color:#e01010;-webkit-text-stroke:1.5px #000;paint-order:stroke fill;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,0 -2px 0 #000,-2px 0 0 #000;cursor:pointer">ACEPTAR NUEVA<br>ACTUALIZACIÓN</button>
+  <div style="margin:6px auto 0;max-width:340px;background:#0a5c22;color:#fff;border-radius:8px;padding:7px 10px;font:bold 13px/1.3 Arial,sans-serif">Si estás llenando un trabajo, termínalo y envíalo antes de apretar.</div>
 </div>
 <script>
 (function(){
@@ -961,7 +960,7 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
     }).catch(function(){});
   }
   setTimeout(revisar,5000);
-  setInterval(revisar,5*60*1000);
+  setInterval(revisar,2*60*1000);
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') revisar(); });
   window.addEventListener('online',revisar);
 })();
@@ -981,8 +980,12 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
     // huella del contenido de la pagina: cambia sola con cada actualizacion
     var h=5381, e=document.querySelectorAll('script:not([src]),style');
     for(var i=0;i<e.length;i++){ var t=e[i].textContent; for(var j=0;j<t.length;j++) h=(h*33^t.charCodeAt(j))>>>0; }
-    if(localStorage.getItem('cm_version')===String(h)) return;
+    // y la fecha de publicacion, por si el cambio no toca los scripts
+    var f=Date.parse(document.lastModified)||0; if(Math.abs(Date.now()-f)<10000) f=0;
+    var fa=+localStorage.getItem('cm_fecha')||0, igual=localStorage.getItem('cm_version')===String(h);
     localStorage.setItem('cm_version',String(h));
+    if(f>fa) localStorage.setItem('cm_fecha',String(f));
+    if(igual && !(fa && f>fa)) return;
     document.getElementById('avisoActualizada').style.display='flex';
   }catch(x){}
 })();
