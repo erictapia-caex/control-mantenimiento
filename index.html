@@ -941,23 +941,31 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
 </script>
 <!-- AVISO DE VERSION NUEVA (25-11-2026) -->
 <div id="avisoVersionNueva" style="display:none;position:fixed;left:0;right:0;top:0;z-index:99999;padding:12px 10px;text-align:center;pointer-events:none">
-  <button type="button" onclick="location.reload()" style="pointer-events:auto;display:inline-block;max-width:94%;background:#12a33a;border:3px solid #000;border-radius:14px;padding:16px 22px;box-shadow:0 4px 16px rgba(0,0,0,.55);font-family:Arial,sans-serif;font-size:22px;font-weight:900;line-height:1.25;letter-spacing:.5px;color:#e01010;-webkit-text-stroke:1.5px #000;paint-order:stroke fill;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,0 -2px 0 #000,-2px 0 0 #000;cursor:pointer">ACEPTAR NUEVA<br>ACTUALIZACIÓN</button>
+  <button type="button" onclick="bajarNueva(this)" style="pointer-events:auto;display:inline-block;max-width:94%;background:#12a33a;border:3px solid #000;border-radius:14px;padding:16px 22px;box-shadow:0 4px 16px rgba(0,0,0,.55);font-family:Arial,sans-serif;font-size:22px;font-weight:900;line-height:1.25;letter-spacing:.5px;color:#e01010;-webkit-text-stroke:1.5px #000;paint-order:stroke fill;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 2px 0 #000,2px 0 0 #000,0 -2px 0 #000,-2px 0 0 #000;cursor:pointer">ACEPTAR NUEVA<br>ACTUALIZACIÓN</button>
   <div style="margin:6px auto 0;max-width:340px;background:#0a5c22;color:#fff;border-radius:8px;padding:7px 10px;font:bold 13px/1.3 Arial,sans-serif">Si estás llenando un trabajo, termínalo y envíalo antes de apretar.</div>
 </div>
 <script>
 (function(){
   if(location.protocol.indexOf('http')!==0 || location.hostname.indexOf('github.io')<0) return; // solo en la app del enlace
   var base=null, mostrado=false;
+  // al ACEPTAR: baja entera la version nueva, la deja guardada y recien ahi recarga (con senal lenta volvia la antigua)
+  window.bajarNueva=function(b){ if(b.disabled) return; b.disabled=true; var tx=b.innerHTML; b.innerHTML='DESCARGANDO…<br>ESPERA UN POCO';
+    var url='./?nueva='+Date.now();
+    fetch(url,{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.blob().then(function(bl){ return new Response(bl,{status:200,headers:r.headers}); }); })
+      .then(function(r){ if(!window.caches) return; return caches.keys().then(function(ks){ return Promise.all(ks.filter(function(k){ return k.indexOf('cm-')===0; }).map(function(k){ return caches.open(k).then(function(c){ return c.put('./',r.clone()).then(function(){ return c.delete(url); }); }); })); }).catch(function(){}); })
+      .then(function(){ location.reload(); })
+      .catch(function(){ b.disabled=false; b.innerHTML='SIN SEÑAL<br>APRIETA DE NUEVO'; setTimeout(function(){ if(!b.disabled) b.innerHTML=tx; },6000); }); };
   var cargada=Date.parse(document.lastModified)||0;
   function mostrar(){ if(mostrado) return; mostrado=true; document.getElementById('avisoVersionNueva').style.display='block'; }
   function revisar(){
     if(mostrado || !navigator.onLine) return;
     fetch(location.pathname+'?v='+Date.now(),{method:'HEAD',cache:'no-store'}).then(function(r){
       if(!r.ok) return;
-      var et=r.headers.get('ETag')||'', lm=Date.parse(r.headers.get('Last-Modified')||'')||0;
-      if(lm && cargada && lm>cargada+60000) return mostrar();
-      if(base===null){ base=et; return; }
-      if(et && base && et!==base) mostrar();
+      var lm=Date.parse(r.headers.get('Last-Modified')||'')||0;
+      // solo avisa si lo publicado es MAS NUEVO que lo que se esta viendo (la etiqueta ETag cambia sola y avisaba de mas)
+      if(!lm) return;
+      if(base===null) base=(cargada && cargada<Date.now()-10000 && cargada<=lm)?cargada:lm;
+      if(lm>base+60000) mostrar();
     }).catch(function(){});
   }
   setTimeout(revisar,5000);
@@ -978,14 +986,12 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
 (function(){
   if(location.hostname.indexOf('github.io')<0) return; // no en la copia de respaldo sin senal
   try{
-    // huella del contenido de la pagina: cambia sola con cada actualizacion
-    var h=5381, e=document.querySelectorAll('script:not([src]),style');
-    for(var i=0;i<e.length;i++){ var t=e[i].textContent; for(var j=0;j<t.length;j++) h=(h*33^t.charCodeAt(j))>>>0; }
-    // y la fecha de publicacion, por si el cambio no toca los scripts
-    var f=Date.parse(document.lastModified)||0; if(Math.abs(Date.now()-f)<10000) f=0;
-    var fa=+localStorage.getItem('cm_fecha')||0, igual=localStorage.getItem('cm_version')===String(h);
-    var visto=function(){ try{ localStorage.setItem('cm_version',String(h)); if(f>fa) localStorage.setItem('cm_fecha',String(f)); }catch(x){} };
-    if(igual && !(fa && f>fa)){ if(!fa) visto(); return; }
+    // solo la fecha de publicacion: la huella del contenido cambiaba sola y repetia el aviso
+    var f=Date.parse(document.lastModified)||0; if(!f || Math.abs(Date.now()-f)<10000) return;
+    var fa=+localStorage.getItem('cm_fecha')||0;
+    var visto=function(){ try{ localStorage.setItem('cm_fecha',String(f)); }catch(x){} };
+    if(!fa) return visto();
+    if(f<=fa) return;
     var a=document.getElementById('avisoActualizada'); a.style.display='flex';
     a.querySelector('button').addEventListener('click',visto); // queda visto solo al apretar ACEPTAR
   }catch(x){}
