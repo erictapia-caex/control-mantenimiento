@@ -1007,8 +1007,8 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
   var U='https://erictapia-caex.github.io/control-mantenimiento/', N='CONTROL MANTENIMIENTO';
   function el(i){ return document.getElementById(i); }
   function cerrar(){ el('compPanel').style.display='none'; }
-  function panel(){ el('compWsp').href='https://wa.me/?text='+encodeURIComponent(N+'\n'+U); el('compCop').textContent='Copiar link'; el('compPanel').style.display='flex'; }
-  function listo(ok){ el('compCop').textContent=ok?'✅ Link copiado':'Mantén apretado el link para copiarlo'; }
+  function panel(){ el('compWsp').href='https://wa.me/?text='+encodeURIComponent(N+'\n'+U); el('compWsp').style.display=apk()?'none':'block'; el('compCop').textContent='Copiar link'; el('compPanel').style.display='flex'; }
+  function listo(ok){ el('compCop').textContent=ok?('✅ Link copiado'+(apk()?'. Pégalo en WhatsApp':'')):'Mantén apretado el link para copiarlo'; }
   function copiar(){
     if(navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(U).then(function(){ listo(true); },viejo); else viejo();
   }
@@ -1016,9 +1016,35 @@ if(location.hash==='#logo'){ history.replaceState(null,'',location.pathname+loca
     var ok=false, t=document.createElement('textarea'); t.value=U; t.style.cssText='position:fixed;left:0;top:0;opacity:0'; document.body.appendChild(t); t.select();
     try{ ok=document.execCommand('copy'); }catch(e){} t.remove(); listo(ok);
   }
-  /* celular: menu de compartir del telefono; PC o si no existe: cuadro con WhatsApp y copiar */
+  /* APK: el link de WhatsApp dentro de la app deja la pantalla en negro; se usa el compartir propio del telefono */
+  function apk(){ return !!window.AppNativa || !!(window.flutter_inappwebview && window.flutter_inappwebview.callHandler) || /; wv\)/.test(navigator.userAgent); }
+  function tarjeta(){
+    return new Promise(function(ok){
+      var im=new Image(), hecho=false;
+      function dibujar(con){
+        if(hecho) return;
+        var c=document.createElement('canvas'); c.width=800; c.height=900; var g=c.getContext('2d');
+        g.fillStyle='#12161b'; g.fillRect(0,0,800,900); g.strokeStyle='#ffc20e'; g.lineWidth=8; g.strokeRect(10,10,780,880);
+        if(con) try{ g.drawImage(im,190,60,420,420); }catch(e){}
+        g.textAlign='center'; g.fillStyle='#ffc20e'; g.font='bold 50px Arial'; g.fillText(N,400,575,740);
+        g.fillStyle='#fff'; g.font='32px Arial'; g.fillText('Abre este link en tu celular:',400,660);
+        var p=U.replace('https://','').split('/'); g.font='bold 38px Arial'; g.fillText(p[0]+'/',400,735,740); g.fillText(p[1]+'/',400,790,740);
+        try{ var d=c.toDataURL('image/png'); hecho=true; ok(d); }catch(e){ if(con) dibujar(false); }
+      }
+      im.onload=function(){ dibujar(true); }; im.onerror=function(){ dibujar(false); };
+      setTimeout(function(){ dibujar(false); },2500); im.src='icono-512.png';
+    });
+  }
+  function nativo(){
+    return tarjeta().then(function(d){
+      var nom=N.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z]+/g,'_')+'.png';
+      if(window.AppNativa){ window.alCompartir=function(){}; AppNativa.postMessage(JSON.stringify({tipo:'compartir',texto:N+'\n'+U,archivos:[{nombre:nom,mime:'image/png',b64:d.split(',')[1]}]})); return; }
+      return window.flutter_inappwebview.callHandler('compartir',JSON.stringify({por:'wsp',asunto:N+'\n'+U,imgs:[{nombre:nom,datos:d}]}));
+    });
+  }  /* celular: menu de compartir del telefono; PC o si no existe: cuadro con WhatsApp y copiar */
   window.compartirApp=function(){
-    if(navigator.share && matchMedia('(pointer:coarse)').matches)
+    if(window.AppNativa || (window.flutter_inappwebview && window.flutter_inappwebview.callHandler)) nativo().catch(panel);
+    else if(navigator.share && matchMedia('(pointer:coarse)').matches)
       navigator.share({title:N,text:N,url:U}).catch(function(e){ if(!e || e.name!=='AbortError') panel(); });
     else panel();
   };
